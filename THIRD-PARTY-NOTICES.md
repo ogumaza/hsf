@@ -20,13 +20,6 @@ plugin don't. Shipping `LICENSE` and this file meets all five requirements. The 
 file. The licences of zlib, the foobar2000 SDK and its pfc library require no notice in binaries. seqlib's checks go
 only into tests. No code from the XMPlay plugin SDK goes into the XMPlay plugin.
 
-## Reference material (no code taken)
-
-- [yuzu](https://github.com/yuzu-emu/yuzu) (GPL-3.0) and [Ryujinx](https://github.com/Ryujinx/Ryujinx) (MIT) are
-  references for how the Switch's audio renderer behaves. No code is taken from them. The model of the renderer, now in
-  ntdlib's `nx` module, was written from a description of their behaviour by someone who hasn't read their source for
-  it, and from a study of the renderer's build for the CPU in games' `sdk` modules.
-
 ## Game data
 
 Nothing in this repository licenses game data. Rips (`.hsflib`) contain a game's sound archive. It belongs to its

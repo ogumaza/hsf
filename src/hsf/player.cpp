@@ -5,6 +5,7 @@
 #include "hsf/player.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -54,6 +55,37 @@ bool RunSubframe(Model& model, std::vector<int16_t>& out)
 
     return true;
 }
+
+// The snapshots of a JAudio2 or JAudio1 model, whose engine is an `Engine`: the engine's snapshot, AudioOut's resampler
+// and whether the last frame's output was silence. JaudioTraits and Jaudio1Traits derive from it.
+template <typename Engine>
+struct JaudioSnapshots
+{
+    struct Snapshot
+    {
+        typename Engine::Snapshot engine;
+        jaudio::AudioOut out;
+        bool silent = false;
+    };
+
+    // The engine's snapshot shares nothing with an earlier one. `previous` goes unused.
+    template <typename Model>
+    static Snapshot Save(const Model& model, const Snapshot*)
+    {
+        return {model.engine.Save(), model.out, model.silent};
+    }
+
+    // xsflib's Playback restores only a snapshot that this player took in its current run. A snapshot of an earlier
+    // engine therefore never gets here. The engine also throws for a snapshot taken before its current start, and then
+    // changes nothing.
+    template <typename Model>
+    static void Restore(Model& model, const Snapshot& snapshot)
+    {
+        model.engine.Restore(snapshot.engine);
+        model.out = snapshot.out;
+        model.silent = snapshot.silent;
+    }
+};
 
 } // namespace
 
@@ -250,7 +282,7 @@ struct Player::SourceTraits
 
 // The model of JAudio (ntdlib's jaudio2): the game's sound files, and an engine that plays a sound of them through
 // Hagi's path to AudioOut.
-struct Player::JaudioTraits
+struct Player::JaudioTraits : JaudioSnapshots<jaudio::Engine>
 {
     using Set = LoadedSet;
     using Archive = jaudio::SoundFiles;
@@ -344,7 +376,7 @@ struct Player::JaudioTraits
 
 // The model of JAudio1 (ntdlib's jaudio1) for a set of library 2: the game's sound files, and an engine that plays a
 // sound of them through Hagi's path to AudioOut.
-struct Player::Jaudio1Traits
+struct Player::Jaudio1Traits : JaudioSnapshots<jaudio1::Engine>
 {
     using Set = LoadedSet;
     using Archive = Jaudio1Files;
@@ -655,7 +687,9 @@ struct Player::Nw4rTraits
 struct Player::SourceSnapshot
 {
     std::shared_ptr<SourceTraits::Snapshot> model;
-    std::shared_ptr<Nw4rTraits::Snapshot> nw4r; // for a set of version 3
+    std::shared_ptr<Nw4rTraits::Snapshot> nw4r;       // for a set of version 3
+    std::shared_ptr<JaudioTraits::Snapshot> jaudio;   // for a set of version 2 with library 1
+    std::shared_ptr<Jaudio1Traits::Snapshot> jaudio1; // for a set of library 2
 };
 
 Player::Player() = default;
@@ -789,8 +823,8 @@ bool Player::Finished() const
 
 std::shared_ptr<const Player::SourceSnapshot> Player::SaveSource(const SourceSnapshot* previous)
 {
-    // A start that failed before the model existed leaves nothing to save. The model of JAudio takes no snapshots. A
-    // snapshot of NW4R SND's model shares its unchanged memory with the one before.
+    // A start that failed before the model existed leaves nothing to save. The model of the C JAudio takes no
+    // snapshots. A snapshot of NW4R SND's model shares its unchanged memory with the one before.
     if (Nw4r())
     {
         if (!nw4r_ || nw4r_->GetModel() == nullptr)
@@ -799,15 +833,40 @@ std::shared_ptr<const Player::SourceSnapshot> Player::SaveSource(const SourceSna
         }
 
         const Nw4rTraits::Snapshot* before = previous != nullptr ? previous->nw4r.get() : nullptr;
-        return std::make_shared<const SourceSnapshot>(SourceSnapshot{nullptr, nw4r_->Save(before)});
+        return std::make_shared<const SourceSnapshot>(SourceSnapshot{.nw4r = nw4r_->Save(before)});
     }
 
-    if (Jaudio() || !source_ || source_->GetModel() == nullptr)
+    if (Jac())
     {
         return nullptr;
     }
 
-    return std::make_shared<const SourceSnapshot>(SourceSnapshot{source_->Save(nullptr), nullptr});
+    if (Jaudio1())
+    {
+        if (!jaudio1_ || jaudio1_->GetModel() == nullptr)
+        {
+            return nullptr;
+        }
+
+        return std::make_shared<const SourceSnapshot>(SourceSnapshot{.jaudio1 = jaudio1_->Save(nullptr)});
+    }
+
+    if (Jaudio())
+    {
+        if (!jaudio_ || jaudio_->GetModel() == nullptr)
+        {
+            return nullptr;
+        }
+
+        return std::make_shared<const SourceSnapshot>(SourceSnapshot{.jaudio = jaudio_->Save(nullptr)});
+    }
+
+    if (!source_ || source_->GetModel() == nullptr)
+    {
+        return nullptr;
+    }
+
+    return std::make_shared<const SourceSnapshot>(SourceSnapshot{.model = source_->Save(nullptr)});
 }
 
 bool Player::CanRestore(const SourceSnapshot* source) const
@@ -817,14 +876,44 @@ bool Player::CanRestore(const SourceSnapshot* source) const
         return source != nullptr && source->nw4r != nullptr && nw4r_ && nw4r_->GetModel() != nullptr;
     }
 
-    return !Jaudio() && source != nullptr && source->model != nullptr && source_ && source_->GetModel() != nullptr;
+    if (Jac())
+    {
+        return false;
+    }
+
+    if (Jaudio1())
+    {
+        return source != nullptr && source->jaudio1 != nullptr && jaudio1_ && jaudio1_->GetModel() != nullptr;
+    }
+
+    if (Jaudio())
+    {
+        return source != nullptr && source->jaudio != nullptr && jaudio_ && jaudio_->GetModel() != nullptr;
+    }
+
+    return source != nullptr && source->model != nullptr && source_ && source_->GetModel() != nullptr;
 }
 
 void Player::RestoreSource(const SourceSnapshot& source)
 {
+    // CanRestore refuses every snapshot of the model of the C JAudio, which takes none.
+    assert(!Jac());
+
     if (Nw4r())
     {
         nw4r_->Restore(*source.nw4r);
+        return;
+    }
+
+    if (Jaudio1())
+    {
+        jaudio1_->Restore(*source.jaudio1);
+        return;
+    }
+
+    if (Jaudio())
+    {
+        jaudio_->Restore(*source.jaudio);
         return;
     }
 

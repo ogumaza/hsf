@@ -257,13 +257,13 @@ MusicTables ReadMusicTables(const ntdlib::nx::Nso& main, const JacTableAddresses
 // The settings of the FX lines that the audio thread's start-up (0x266c70) gives the DSP: 0x20 bytes for each of the 4
 // lines. A line's settings contain its mode at +0 (0 for off), the places in the table of buses of the two buses that
 // it feeds at +2 and +6, its levels into them at +4 and +8, its delay in sub-frames at +0xc and its filter's 8
-// coefficients at +0x10. The table of buses contains the DSP's address of each bus, 16 bits each. Its last address, 0,
-// feeds no bus. The start-up gives each line a buffer of its delay.
-inline constexpr std::size_t kFxLineSettings = 0x20;
+// coefficients at +0x10 (ntdlib::jaudio::kFxLineBytes each). The table of buses contains the DSP's address of each
+// bus, 16 bits each. Its last address, 0, feeds no bus. The start-up gives each line a buffer of its delay.
 inline constexpr std::size_t kBuses = 12;
 
-// The FX lines as the DSP gets them, from `at`. Throws xsflib::FormatError if the settings or the table of buses run
-// out of main's segments, or if a line names a bus past the table's end.
+// The FX lines as the DSP gets them, from `at`, read with ntdlib::jaudio::ReadFxLine through the game's table of buses.
+// Throws xsflib::FormatError if the settings or the table of buses run out of main's segments, or if a line names a
+// bus past the table's end.
 std::array<JaudioFxLine, JaudioSettings::kFxLines> ReadFxLines(const ntdlib::nx::Nso& main,
                                                                const JacTableAddresses& at);
 

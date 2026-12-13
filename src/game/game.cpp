@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "ntdlib/bezel/startup_effects.h"
 #include "xsflib/ascii.h"
 #include "xsflib/files.h"
 
@@ -39,9 +40,7 @@ constexpr char kVoiceSetting[] = "SetVoiceCountMax(";
 constexpr char kEffectList[] = "Data/SheetBin/SoundEffectList.elf";
 constexpr std::string_view kSheets = "Data/SheetBin";
 
-// The presets that the games put on the aux buses (StartupEffects), and an I3DL2 reverb's type as an aux effect.
-constexpr char kDefaultReverb[] = "I3DL2_Default";
-constexpr std::array<const char*, 3> kMoveItEffects = {"Delay_Waltz", "I3DL2_Waltz", "Limiter_Waltz"};
+// An I3DL2 reverb's type as an aux effect.
 constexpr uint32_t kI3dl2Reverb = 1;
 
 // Reads the first `count` bytes of the file at `path` into `out`, or all of it when it's shorter. Returns false if they
@@ -380,21 +379,20 @@ BusEffect PresetEffect(const GameFiles& game, const std::string& name, uint32_t 
 
 std::vector<BusEffect> StartupEffects(const GameFiles& game)
 {
-    std::vector<BusEffect> effects;
-    const auto has = [&game](const char* name)
+    const auto has = [&game](std::string_view name)
     {
-        return game.i3dl2_presets.contains(name) || game.renderer_presets.contains(name);
+        const std::string key(name);
+        return game.i3dl2_presets.contains(key) || game.renderer_presets.contains(key);
     };
-    if (std::all_of(kMoveItEffects.begin(), kMoveItEffects.end(), has))
+    const std::array<std::string_view, 3> presets = ntdlib::bezel::StartupPresets(has);
+
+    std::vector<BusEffect> effects;
+    for (uint32_t bus = 0; bus < presets.size(); ++bus)
     {
-        for (uint32_t bus = 0; bus < kMoveItEffects.size(); ++bus)
+        if (!presets[bus].empty())
         {
-            effects.push_back(PresetEffect(game, kMoveItEffects[bus], bus));
+            effects.push_back(PresetEffect(game, std::string(presets[bus]), bus));
         }
-    }
-    else if (game.i3dl2_presets.contains(kDefaultReverb))
-    {
-        effects.push_back(PresetEffect(game, kDefaultReverb, 0));
     }
 
     return effects;

@@ -29,8 +29,8 @@ namespace hsf
 // the sound archive and the group files out of the set and into the source's archive. A large archive is then kept
 // once. The sound has finished once the sequence has ended, no channel sounds and a frame's output was silent. The
 // effects have then died away too. FinishedFrame gives the frame count at the end of that frame. The player takes
-// snapshots of the nn::atk model and of NW4R SND's model. xsflib's Playback seeks with them. It takes none of the
-// JAudio model: Playback then seeks by playing from the start.
+// snapshots of the nn::atk model, of NW4R SND's model and of the models of JAudio2 and JAudio1. xsflib's Playback
+// seeks with them. It takes none of the model of the C JAudio: Playback then seeks back by playing from the start.
 class Player : public xsflib::player::PlayerBase<Player, LoadedSet>
 {
 public:

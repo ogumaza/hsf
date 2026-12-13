@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
+include(externals/xsflib/cmake/XsflibDeploymentTarget.cmake OPTIONAL)
 # Shared version for the tools (HSF_VERSION_ARGS below). For a release, update it here and add notes in
 # docs/release-notes/.
-project(hsf VERSION 1.6.0 LANGUAGES C CXX)
+project(hsf VERSION 1.7.0 LANGUAGES C CXX)
 
 # xsflib: a library for players and rippers of the PSF family, as a submodule. Its XsflibProject.cmake sets what a
 # project built on it starts with: C++20, a release build by default, the static C runtime, the options that keep the
@@ -14,13 +15,6 @@ if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/externals/xsflib/CMakeLists.txt")
 endif()
 include(externals/xsflib/cmake/XsflibProject.cmake)
 xsflib_project(CHECK_COMPILERS NAME HSF PREFIX HSF)
-
-# clang-cl's /W4 warns when a designated initializer leaves out a field (-Wmissing-designated-field-initializers). The
-# Mac's -Wall -Wextra doesn't. HSF leaves out the fields whose default member initializers give their values. Writing
-# those values into each initializer would copy the defaults, and the copies could drift from them.
-if (HSF_CLANG_CL)
-    list(APPEND HSF_WARNINGS -Wno-missing-designated-field-initializers)
-endif()
 
 # xsflib also provides the libraries that HSF requires: zlib for the PSF container's compressed program, Zstandard for
 # Bezel Engine's archives (.bea) and libFLAC for the tools' FLAC output. Each comes from the system where it can, or is
@@ -57,7 +51,7 @@ add_library(hsf_format STATIC
     src/hsf/format.h
     src/hsf/jaudio_settings.h
 )
-target_link_libraries(hsf_format PUBLIC hsf_common ntdlib::common xsflib::psf)
+target_link_libraries(hsf_format PUBLIC hsf_common ntdlib::common ntdlib::jaudio ntdlib::nx xsflib::psf)
 target_compile_options(hsf_format PRIVATE ${HSF_WARNINGS})
 
 # What an archive descriptor sets up on the model of nn::atk, for the player and the ripper's length analysis.
@@ -187,7 +181,7 @@ if (HSF_TESTS)
 
     # The tools report the version they were built as.
     foreach (tool hsfrip hsfplay)
-        xsflib_add_version_test(${tool} VERSION ${hsf_VERSION} NAME version_${tool})
+        xsflib_add_version_test(${tool} VERSION ${hsf_VERSION})
     endforeach()
 
     # Load local_tests.cmake from each immediate subdirectory to register tests that use locally supplied files.

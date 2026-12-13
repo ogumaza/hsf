@@ -6,27 +6,17 @@
 //   <input>          a Switch game's files or a sound archive (.bfsar, or the Wii's .brsar that Skyward Sword HD
 //                    plays). The game's files are a folder (its RomFS, once it's extracted) or a Bezel Engine archive
 //                    (.bea). An NSP, XCI or NCA contains them encrypted, and is refused.
-//   -o, --output DIR the folder the rips go in (default: a folder next to each input, with the input's name and "_hsf"
-//                    added)
-//   --list           list each game's sound archives, or what an archive holds, then stop
-//   --archive PATH   rip only this sound archive of a game (its path among the game's files)
-//   --only REGEX     rip only sounds whose label matches (ECMAScript regex)
-//   --bgm            rip only the music (ntdlib::rip::IsMusic): sequences whose labels say BGM, or that play on a
-//                    music player. For a JAudio game, the sounds that it plays as music.
-//   --no-length      don't analyze lengths (no length/fade tags, and only the sequences of a .bfsar at a volume of 0
-//                    are found to make no sound)
-//   --voices N       nn::atk's voice count (default: a Bezel Engine game's voice count, from its boot.lua, or else 96)
-//   --no-effects     leave out the effects a Bezel Engine game puts on the aux buses
-//   --jobs N         length analyses run in parallel (default: the number of CPU threads)
-//   --game NAME      game tag (default: the input's name)
-//   --artist NAME, --year YEAR, --copyright TEXT, --by NAME (hsfby)
-//   --version        print the version
+//
+// xsflib's rip frame (xsflib/cli/rip.h) gives the options and the help. main gives HSF's texts and two options of its
+// own: --voices N, nn::atk's voice count (default: a Bezel Engine game's voice count from its boot.lua, or else 96),
+// and
+// --no-effects, which leaves out the effects that a Bezel Engine game puts on the aux buses.
 //
 // Each of a game's sound archives gets a folder of its own in the output folder. The folder has the archive's name.
 // Where two of the game's archives have the same name, the folders above each archive are added to it. A game may keep
 // a sound archive's group files outside the archive. The ripper finds them by the groups' names among the game's files,
 // or for a loose archive in its folder and the folders below it. While a group is still missing, the ripper also reads
-// the group files in the SARC archives in the sound archive's folder (ntdlib::rip::SarcsBeside). Sequences whose data
+// the group files in the SARC archives in the sound archive's folder (ntdlib::rip::GroupsOfGame). Sequences whose data
 // isn't all there are listed and skipped. So are those that make no sound: those whose volume in the archive is 0, and
 // those that the length analysis finds never sound. The inputs are ripped one after another. An input that fails
 // doesn't stop the rest. Dropping files or folders on the program gives it them as inputs. A game without a Switch
@@ -77,38 +67,6 @@ namespace
 namespace fs = std::filesystem;
 
 using xsflib::rip::InputPath;
-
-constexpr char kUsage[] =
-    "usage: hsfrip [options] <input> [<input> ...]\n"
-    "\n"
-    "Rips each input into an .hsflib and a .minihsf per sound. The rip goes in a folder next to the\n"
-    "input, with the input's name and \"_hsf\" added. An input is a Switch game's files or a sound\n"
-    "archive (.bfsar, or the .brsar of Skyward Sword HD). The game's files are a folder (its RomFS,\n"
-    "once it's extracted) or a Bezel Engine archive (.bea). An NSP, XCI or NCA file holds a game's\n"
-    "files encrypted, and hsfrip doesn't read it. Files and folders can also be dropped on the\n"
-    "program. Sequences that make no sound, and those whose data isn't all there, are listed and\n"
-    "skipped.\n"
-    "\n"
-    "options:\n"
-    "  -o, --output DIR     put the rips in DIR\n"
-    "  --list               list a game's sound archives, or what a sound archive holds, then stop\n"
-    "  --archive PATH       rip only this sound archive of a game (its path among the game's files)\n"
-    "  --only REGEX         rip only the sounds whose label matches\n"
-    "  --bgm                rip only the music: sequences whose labels say BGM, or that play on\n"
-    "                       a player named for music (BGM, MUSIC, SONG or FANFARE). For a game\n"
-    "                       that plays its sound with JAudio, the sounds that it plays as music.\n"
-    "  --no-length          skip length analysis and omit length and fade tags. The analysis also\n"
-    "                       finds the sequences that make no sound. Without it, only the\n"
-    "                       sequences of a .bfsar at a volume of 0 are skipped.\n"
-    "  --voices N           the sound library's voice count, 1 to 96 (default: what a Bezel\n"
-    "                       Engine game's boot.lua gives, or else 96)\n"
-    "  --no-effects         leave out the effects a Bezel Engine game puts on the aux buses\n"
-    "  --jobs N             the number of length analyses that run at once (default: the number\n"
-    "                       of CPU threads)\n"
-    "  --game NAME, --artist NAME, --year YEAR, --copyright TEXT, --by NAME\n"
-    "                       tags (the game defaults to the input's name)\n"
-    "  --version            show the version\n"
-    "  -h, --help           show this help\n";
 
 // What every sound archive of `game` is ripped with, but its files: the settings, the game's levels, and the finders of
 // its other archives and files. The finders keep a reference to `game`.
@@ -228,29 +186,15 @@ int RipGame(const std::string& input, const fs::path& out_dir, const Options& o,
         return 1;
     }
 
-    std::fprintf(stderr, "%zu sound archive%s; %u voices%s; %s%s\n", archives.size(), archives.size() == 1 ? "" : "s",
-                 settings.voice_count, VoicesFromBoot(game, o) ? " (boot.lua)" : "",
+    std::fprintf(xsflib::cli::Progress(), "%zu sound archive%s; %u voices%s; %s%s\n", archives.size(),
+                 archives.size() == 1 ? "" : "s", settings.voice_count, VoicesFromBoot(game, o) ? " (boot.lua)" : "",
                  EffectsText(GameEffects(game, o), "no effects on the aux buses").c_str(),
                  ProceduresText(settings).c_str());
     if (game.sound_levels.Count() > 0)
     {
-        std::fprintf(stderr, "the game's sound sheets give levels for %zu sounds\n", game.sound_levels.Count());
+        std::fprintf(xsflib::cli::Progress(), "the game's sound sheets give levels for %zu sounds\n",
+                     game.sound_levels.Count());
     }
-
-    // A group file anywhere among the game's files. A file contains the group when the file's name is the group's file
-    // name in any case.
-    const auto find_group = [&game](const std::string& name)
-    {
-        return ntdlib::rip::FindGroupFile<FileChunk>(game.files, game.read_file, name, ntdlib::sar::Flavor::kNx);
-    };
-
-    // A game can keep the group files of a sound archive in the SARC archives in the folder of the sound archive, under
-    // other names. Super Mario 3D World + Bowser's Fury keeps those of `SoundData/SeData.bfsar` in
-    // `SoundData/SeResource*.sarc`.
-    const auto find_sarcs = [&game](const std::string& archive_path)
-    {
-        return ntdlib::rip::SarcsBeside(game.files, archive_path);
-    };
 
     const std::string game_name = o.game_name.empty() ? game.name : o.game_name;
 
@@ -261,8 +205,11 @@ int RipGame(const std::string& input, const fs::path& out_dir, const Options& o,
         return !RefuseForeignArchive(path, bytes);
     };
 
+    // A group file is found anywhere among the game's files, under its group's file name in any case, or in the SARC
+    // archives in the folder of the sound archive (ntdlib::rip::GroupsOfGame). Super Mario 3D World + Bowser's Fury
+    // keeps those of `SoundData/SeData.bfsar` in `SoundData/SeResource*.sarc`.
     return ntdlib::rip::RipArchives(ArchiveTool(), input, out_dir, archives, GameArchiveToRip(game, settings, o),
-                                    game.read_file, find_group, game_name, o, registries, switch_archive, find_sarcs);
+                                    game.read_file, game.files, game_name, o, registries, switch_archive);
 }
 
 // Rips a loose sound archive into `out_dir`. `names` is the registry of file names for `out_dir`. Returns the exit
@@ -332,9 +279,9 @@ int RipInput(const std::string& input, const Options& o, xsflib::cli::FileNameRe
     if (const auto kind = hsf::game::EncryptedKind(InputPath(input)))
     {
         std::fprintf(stderr,
-                     "error: %s is %s. Such a file holds a game's files encrypted.\n"
-                     "       hsfrip reads a game's files once they're extracted: the game's RomFS folder,\n"
-                     "       or the archives and sound archives in it.\n",
+                     "error: %s: %s, which contains a game's files encrypted\n"
+                     "note: hsfrip reads a game's files once they're extracted: the game's RomFS folder, or the "
+                     "archives and sound archives in it\n",
                      input.c_str(), kind->c_str());
         return 1;
     }
@@ -353,12 +300,18 @@ int RipInput(const std::string& input, const Options& o, xsflib::cli::FileNameRe
         rsar.path = xsflib::Utf8(loose.filename());
         if (!xsflib::ReadFile(loose, rsar.data))
         {
-            std::fprintf(stderr, "error: can't read %s\n", input.c_str());
+            std::fprintf(stderr, "error: %s: can't read it\n", input.c_str());
             return 1;
         }
 
         const std::string game_name = o.game_name.empty() ? xsflib::Utf8(loose.stem()) : o.game_name;
-        return RipRsar(std::move(rsar), game_name, out_dir, o, registries);
+        const RsarRip ripped = RipRsar(std::move(rsar), game_name, out_dir, o, registries);
+        if (ripped.exit_code == 0 && !o.list)
+        {
+            xsflib::cli::ReportRip(input, out_dir, ripped.minis, kMiniWord, ripped.skipped);
+        }
+
+        return ripped.exit_code;
     }
 
     return RipGame(input, out_dir, o, registries);
@@ -373,7 +326,26 @@ int main(int argc, char** argv)
     xsflib::cli::RipTool<hsf::cli::Options> tool;
     tool.name = "hsfrip";
     tool.version = HSF_VERSION;
-    tool.usage = hsf::cli::kUsage;
+    tool.suffix = "_hsf";
+    tool.description = {
+        "Rips each input into an .hsflib and a .minihsf for each sound. An input is a Switch game's files or a sound "
+        "archive (.bfsar, or the .brsar of Skyward Sword HD). The game's files are a folder (its RomFS, once it's "
+        "extracted) or a Bezel Engine archive (.bea). An NSP, XCI or NCA file contains a game's files encrypted, and "
+        "hsfrip doesn't read it. Sequences that make no sound, and those whose data isn't all there, are listed and "
+        "skipped."};
+    tool.list_help = "a game's sound archives, or what a sound archive contains";
+    tool.archive_help = "its path among the game's files";
+    tool.bgm_help =
+        ": sequences whose labels say BGM, or that play on a player named for music (BGM, MUSIC, SONG or FANFARE). "
+        "For a game that plays its sound with JAudio, the sounds that it plays as music.";
+    tool.no_length_help =
+        ". The analysis also finds the sequences that make no sound. Without it, only the sequences of a .bfsar at a "
+        "volume of 0 are skipped.";
+    tool.options = {
+        {"--voices N",
+         "the sound library's voice count, 1 to 96 (default: what a Bezel Engine game's boot.lua gives, or else 96)"},
+        {"--no-effects", "leave out the effects that a Bezel Engine game puts on the aux buses"},
+    };
     tool.modes = false;
     tool.parse_option = hsf::cli::ParseOption;
     tool.rip_input = hsf::cli::RipInput;

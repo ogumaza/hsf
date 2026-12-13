@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <map>
 #include <optional>
 #include <span>
@@ -16,6 +17,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ntdlib/jaudio/fx_lines.h"
 #include "ntdlib/nx/nso.h"
 #include "xsflib/binary.h"
 #include "xsflib/bytes.h"
@@ -320,31 +322,21 @@ MusicTables ReadMusicTables(const ntdlib::nx::Nso& main, const JacTableAddresses
 
 std::array<JaudioFxLine, JaudioSettings::kFxLines> ReadFxLines(const ntdlib::nx::Nso& main, const JacTableAddresses& at)
 {
-    const std::span<const uint8_t> buses = MainBytes(main, at.buses, 2 * kBuses, "the table of the DSP's buses");
+    const std::span<const uint8_t> table = MainBytes(main, at.buses, 2 * kBuses, "the table of the DSP's buses");
+    std::array<uint16_t, kBuses> buses{};
+    for (std::size_t i = 0; i < buses.size(); ++i)
+    {
+        buses[i] = xsflib::LoadLe16(table.data() + 2 * i);
+    }
+
+    // The start-up gives each line a buffer as long as its delay, so no delay is cut.
     std::array<JaudioFxLine, JaudioSettings::kFxLines> lines{};
     for (std::size_t i = 0; i < lines.size(); ++i)
     {
-        const std::string what = "the settings of FX line " + std::to_string(i);
         const std::span<const uint8_t> settings =
-            MainBytes(main, at.fx_lines + i * kFxLineSettings, kFxLineSettings, what);
-        JaudioFxLine& line = lines[i];
-        line.flags = settings[0];
-        line.subframes = static_cast<uint16_t>(xsflib::LoadLe32(settings.data() + 0xc));
-        for (std::size_t k = 0; k < line.buses.size(); ++k)
-        {
-            const uint16_t bus = xsflib::LoadLe16(settings.data() + 2 + 4 * k);
-            if (bus >= kBuses)
-            {
-                throw xsflib::FormatError(what + " name a bus past the table's end");
-            }
-
-            line.buses[k] = xsflib::LoadLe16(buses.data() + 2 * bus);
-            line.levels[k] = xsflib::LoadLe16(settings.data() + 4 + 4 * k);
-        }
-        for (std::size_t k = 0; k < line.filter.size(); ++k)
-        {
-            line.filter[k] = static_cast<int16_t>(xsflib::LoadLe16(settings.data() + 0x10 + 2 * k));
-        }
+            MainBytes(main, at.fx_lines + i * ntdlib::jaudio::kFxLineBytes, ntdlib::jaudio::kFxLineBytes,
+                      "the settings of FX line " + std::to_string(i));
+        lines[i] = ntdlib::jaudio::ReadFxLine(xsflib::Reader(settings), 0, std::numeric_limits<uint16_t>::max(), buses);
     }
 
     return lines;

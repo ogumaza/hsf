@@ -114,7 +114,7 @@ bool ReadChunks(const hsf::game::GameFiles& game, std::initializer_list<FileChun
     {
         if (!game.read_file(chunk->path, chunk->data))
         {
-            std::fprintf(stderr, "error: can't read %s\n", chunk->path.c_str());
+            std::fprintf(stderr, "error: %s: can't read it\n", chunk->path.c_str());
             return false;
         }
     }
@@ -183,8 +183,8 @@ void ReadMusicVolumes(const hsf::game::GameFiles& game, const std::string& start
     if (!error.empty())
     {
         std::fprintf(stderr,
-                     "warning: can't read the music's volumes from %s: %s. The music plays at the sound table's "
-                     "volumes.\n",
+                     "warning: can't read the music's volumes from %s: %s; the music plays at the sound table's "
+                     "volumes\n",
                      path.c_str(), error.c_str());
     }
 }
@@ -200,15 +200,15 @@ const hsf::rip::JacBuild* JacBuildOf(const FileChunk& main)
         std::string known;
         for (const hsf::rip::JacBuild& known_build : hsf::rip::kJacBuilds)
         {
-            known += "\n       version " + std::string(known_build.version) + ", build ID " +
-                     std::string(known_build.build_id);
+            known += std::string(known.empty() ? "" : "; ") + "version " + std::string(known_build.version) +
+                     ", build ID " + std::string(known_build.build_id);
         }
 
         const std::string other = build_id.empty() ? std::string("no NSO's header") : "build ID " + build_id;
         std::fprintf(stderr,
-                     "error: %s isn't a main that hsfrip reads Pikmin's settings from. It reads these:%s\n"
-                     "       It has %s.\n",
-                     main.path.c_str(), known.c_str(), other.c_str());
+                     "error: %s: not a main that hsfrip reads Pikmin's settings from; it has %s\n"
+                     "note: hsfrip reads %s\n",
+                     main.path.c_str(), other.c_str(), known.c_str());
     }
 
     return build;
@@ -269,6 +269,13 @@ struct Skipped
     std::size_t silent = 0;
 };
 
+// The text of the sounds that a JAudio game's rip skipped, for its last line.
+std::string JaudioSkippedText(const Skipped& skipped)
+{
+    return xsflib::cli::SkippedText({{skipped.missing, "banks not loaded"}, {skipped.silent, xsflib::cli::kNoSound}},
+                                    "sound");
+}
+
 // Drops the sounds that play notes on banks that the start-up archive doesn't load, and those that make no sound, with
 // a line for each. Returns how many of each it dropped.
 Skipped DropUnplayable(std::vector<hsf::rip::JaudioJob>& jobs)
@@ -280,8 +287,8 @@ Skipped DropUnplayable(std::vector<hsf::rip::JaudioJob>& jobs)
             return false;
         }
 
-        std::fprintf(stderr, "skipped %s: it plays notes on banks that the start-up archive doesn't load\n",
-                     job.label.c_str());
+        std::fprintf(xsflib::cli::Progress(),
+                     "skipped %s: it plays notes on banks that the start-up archive doesn't load\n", job.label.c_str());
 
         return true;
     };
@@ -427,10 +434,10 @@ std::string JacSummary(const hsf::rip::JacSelection& selection)
            " sound effects";
 }
 
-// Writes a JAudio game's rip into the folder of `out_dir` named after `startup`, the start-up archive or the bank file:
-// a library of `startup`, `sequences` and `files` with `descriptor`, and a mini for each of `jobs`. The messages name
-// `startup`'s path, and the last ends with `skipped_text`. Returns the exit code.
-int WriteJaudioRip(const FileChunk& startup, const std::optional<FileChunk>& sequences,
+// Writes the rip of the JAudio game `input` into the folder of `out_dir` named after `startup`, the start-up archive or
+// the bank file: a library of `startup`, `sequences` and `files` with `descriptor`, and a mini for each of `jobs`. The
+// last line of the rip ends with `skipped_text`. Returns the exit code.
+int WriteJaudioRip(const std::string& input, const FileChunk& startup, const std::optional<FileChunk>& sequences,
                    const std::vector<FileChunk>& files, const hsf::ArchiveDescriptor& descriptor,
                    const std::vector<hsf::rip::JaudioJob>& jobs, const std::string& skipped_text,
                    const hsf::game::GameFiles& game, const fs::path& out_dir, const Options& o,
@@ -438,7 +445,7 @@ int WriteJaudioRip(const FileChunk& startup, const std::optional<FileChunk>& seq
 {
     if (jobs.empty())
     {
-        std::fprintf(stderr, "%s: nothing to rip%s\n", startup.path.c_str(), skipped_text.c_str());
+        xsflib::cli::ReportRip(input, out_dir, 0, kMiniWord, skipped_text);
         return 0;
     }
 
@@ -459,7 +466,15 @@ int WriteJaudioRip(const FileChunk& startup, const std::optional<FileChunk>& seq
         return hsf::rip::BuildJaudioMini(job, descriptor, lib_name, tags);
     };
 
-    return WriteRip(startup.path, game_name, jobs, skipped_text, out_dir, o, registries, build_library, build_mini);
+    const int written = WriteRip(startup.path, game_name, jobs, out_dir, o, registries, build_library, build_mini);
+    if (written < 0)
+    {
+        return 1;
+    }
+
+    xsflib::cli::ReportRip(input, out_dir, static_cast<std::size_t>(written), kMiniWord, skipped_text);
+
+    return 0;
 }
 
 // What a rip of Pikmin reads from the game: the bank file, the sequence archive and the ExeFS's main, and the settings
@@ -483,9 +498,9 @@ std::optional<JacGame> ReadJacGame(const std::string& input, const hsf::game::Ga
     if (paths.main.empty())
     {
         std::fprintf(stderr,
-                     "error: %s: Pikmin's sound settings are in the game's code, the ExeFS's main. The input has\n"
-                     "       no main. Give hsfrip a folder that holds both the game's RomFS and its ExeFS, as\n"
-                     "       romfs/ and exefs/.\n",
+                     "error: %s: no ExeFS main; Pikmin's sound settings are in the game's code\n"
+                     "note: give hsfrip a folder that contains both the game's RomFS and its ExeFS, as romfs/ and "
+                     "exefs/\n",
                      input.c_str());
         return std::nullopt;
     }
@@ -607,18 +622,19 @@ int RipJaudioGame(const std::string& input, const hsf::game::GameFiles& game, co
         known ? known->name + "'s settings" : "JAudio2's defaults (HSF has no settings for the game)";
     if (o.list)
     {
-        std::printf("%s: JAudio: start-up archive %s (%zu bytes), %s; %s\n", input.c_str(), paths.startup.c_str(),
-                    startup.data.size(), summary.c_str(), profile.c_str());
+        std::fprintf(xsflib::cli::Output(), "%s: JAudio: start-up archive %s (%zu bytes), %s; %s\n", input.c_str(),
+                     paths.startup.c_str(), startup.data.size(), summary.c_str(), profile.c_str());
         return 0;
     }
 
-    std::fprintf(stderr, "JAudio: %s, %s; %s\n", paths.startup.c_str(), summary.c_str(), profile.c_str());
+    std::fprintf(xsflib::cli::Progress(), "JAudio: %s, %s; %s\n", paths.startup.c_str(), summary.c_str(),
+                 profile.c_str());
     if (!known)
     {
         std::fprintf(
             stderr,
-            "warning: HSF has no settings for this game's code. The rips take JAudio2's defaults for the levels "
-            "and effects that a game's code sets.\n");
+            "warning: HSF has no settings for this game's code; the rips take JAudio2's defaults for the levels "
+            "and effects that a game's code sets\n");
     }
 
     for (const std::string& name : files->MissingWaves())
@@ -634,7 +650,7 @@ int RipJaudioGame(const std::string& input, const hsf::game::GameFiles& game, co
     std::vector<hsf::rip::JaudioJob> jobs = hsf::rip::SelectJaudioSounds(*files, known, o.only, o.bgm);
     if (jobs.empty())
     {
-        return NoSoundsSelected(paths.startup, o);
+        return NoSoundsSelected(input, out_dir, o);
     }
 
     hsf::ArchiveDescriptor descriptor = hsf::ArchiveDescriptor::Jaudio(settings);
@@ -649,9 +665,8 @@ int RipJaudioGame(const std::string& input, const hsf::game::GameFiles& game, co
         skipped = AnalyzeJaudioJobs(jobs, *files, descriptor, o.jobs);
     }
 
-    const std::string skipped_text =
-        xsflib::cli::SkippedText(skipped.missing, "banks not loaded", skipped.silent, "sequence");
-    return WriteJaudioRip(startup, sequences, waves.Chunks(), descriptor, jobs, skipped_text, game, out_dir, o,
+    const std::string skipped_text = JaudioSkippedText(skipped);
+    return WriteJaudioRip(input, startup, sequences, waves.Chunks(), descriptor, jobs, skipped_text, game, out_dir, o,
                           registries);
 }
 
@@ -694,12 +709,13 @@ int RipJaudio1Game(const std::string& input, const hsf::game::GameFiles& game, c
     const std::string summary = Jaudio1Summary(selection);
     if (o.list)
     {
-        std::printf("%s: JAudio1: start-up archive %s (%zu bytes), %s; Pikmin 2's settings\n", input.c_str(),
-                    paths.startup.c_str(), startup.data.size(), summary.c_str());
+        std::fprintf(xsflib::cli::Output(), "%s: JAudio1: start-up archive %s (%zu bytes), %s; Pikmin 2's settings\n",
+                     input.c_str(), paths.startup.c_str(), startup.data.size(), summary.c_str());
         return 0;
     }
 
-    std::fprintf(stderr, "JAudio1: %s, %s; Pikmin 2's settings\n", paths.startup.c_str(), summary.c_str());
+    std::fprintf(xsflib::cli::Progress(), "JAudio1: %s, %s; Pikmin 2's settings\n", paths.startup.c_str(),
+                 summary.c_str());
     PrintWarnings(selection.warnings);
     for (const std::string& name : files->sound.MissingWaves())
     {
@@ -709,7 +725,7 @@ int RipJaudio1Game(const std::string& input, const hsf::game::GameFiles& game, c
     std::vector<hsf::rip::JaudioJob> jobs = std::move(selection.jobs);
     if (jobs.empty())
     {
-        return NoSoundsSelected(paths.startup, o);
+        return NoSoundsSelected(input, out_dir, o);
     }
 
     // The sounds that play notes on banks that the files don't load, and those that never sound, are left out.
@@ -719,11 +735,10 @@ int RipJaudio1Game(const std::string& input, const hsf::game::GameFiles& game, c
         skipped = AnalyzeJaudio1Jobs(jobs, *files, descriptor, o.jobs);
     }
 
-    const std::string skipped_text =
-        xsflib::cli::SkippedText(skipped.missing, "banks not loaded", skipped.silent, "sound");
+    const std::string skipped_text = JaudioSkippedText(skipped);
     std::vector<FileChunk> files_in_library = waves.Chunks();
     files_in_library.push_back(conductors);
-    return WriteJaudioRip(startup, sequences, files_in_library, descriptor, jobs, skipped_text, game, out_dir, o,
+    return WriteJaudioRip(input, startup, sequences, files_in_library, descriptor, jobs, skipped_text, game, out_dir, o,
                           registries);
 }
 
@@ -755,13 +770,14 @@ int RipJacGame(const std::string& input, const hsf::game::GameFiles& game, const
     const std::string summary = JacSummary(selection);
     if (o.list)
     {
-        std::printf("%s: Jac: bank file %s (%zu bytes), %s; Pikmin's settings from main version %s\n", input.c_str(),
-                    paths.bank.c_str(), bank.data.size(), summary.c_str(), std::string(build->version).c_str());
+        std::fprintf(xsflib::cli::Output(),
+                     "%s: Jac: bank file %s (%zu bytes), %s; Pikmin's settings from main version %s\n", input.c_str(),
+                     paths.bank.c_str(), bank.data.size(), summary.c_str(), std::string(build->version).c_str());
         return 0;
     }
 
-    std::fprintf(stderr, "Jac: %s, %s; Pikmin's settings from main version %s\n", paths.bank.c_str(), summary.c_str(),
-                 std::string(build->version).c_str());
+    std::fprintf(xsflib::cli::Progress(), "Jac: %s, %s; Pikmin's settings from main version %s\n", paths.bank.c_str(),
+                 summary.c_str(), std::string(build->version).c_str());
     PrintWarnings(selection.warnings);
 
     // The library contains every wave archive that a wave system names.
@@ -771,7 +787,7 @@ int RipJacGame(const std::string& input, const hsf::game::GameFiles& game, const
     std::vector<hsf::rip::JaudioJob> jobs = std::move(selection.jobs);
     if (jobs.empty())
     {
-        return NoSoundsSelected(paths.bank, o);
+        return NoSoundsSelected(input, out_dir, o);
     }
 
     // The sounds that never sound are left out. The analyses run on several threads, and each reads the wave archives
@@ -794,10 +810,10 @@ int RipJacGame(const std::string& input, const hsf::game::GameFiles& game, const
         silent = *dropped;
     }
 
-    const std::string skipped_text = xsflib::cli::SkippedText(0, "", silent, "sound");
+    const std::string skipped_text = JaudioSkippedText({.silent = silent});
     std::vector<FileChunk> files_in_library = waves.Chunks();
     files_in_library.push_back(index);
-    return WriteJaudioRip(bank, sequences, files_in_library, descriptor, jobs, skipped_text, game, out_dir, o,
+    return WriteJaudioRip(input, bank, sequences, files_in_library, descriptor, jobs, skipped_text, game, out_dir, o,
                           registries);
 }
 

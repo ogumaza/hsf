@@ -33,26 +33,30 @@ struct Options : xsflib::cli::RipOptions
     int voices = 0; // 0: the game's voice count, or 96
 };
 
-// The exit code when a selection of sounds contains none. An --only or --bgm that matches nothing is an error.
-// Otherwise the input has nothing to rip. `source` is the file that the sounds come from.
-inline int NoSoundsSelected(const std::string& source, const Options& o)
+// The mini of a rip, without its dot, for the last line of a rip (xsflib::cli::ReportRip).
+inline constexpr char kMiniWord[] = "minihsf";
+
+// The last line of a rip whose selection of sounds contains none, and its exit code. An --only or --bgm that matches
+// nothing is an error. Otherwise the input `input` has nothing to rip, and its rip goes to `out_dir`.
+inline int NoSoundsSelected(const std::string& input, const std::filesystem::path& out_dir, const Options& o)
 {
     if (!o.only_text.empty() || o.bgm)
     {
         return ntdlib::rip::NoSoundMatches(o.only_text, o.bgm);
     }
 
-    std::fprintf(stderr, "%s: nothing to rip\n", source.c_str());
+    xsflib::cli::ReportRip(input, out_dir, 0, kMiniWord, "");
+
     return 0;
 }
 
 // Writes the rip of the archive or file at `path` into the folder of `out_dir` named after it: the library that
 // `build_library(common_tags)` makes, and a mini for each of `jobs` that `build_mini(job, library_name, tags)` makes.
-// The messages name `path`, and the last ends with `skipped_text`. Returns the exit code.
+// Returns the number of minis written, or -1 after an error. The caller prints the last line of the rip.
 template <class Job, class BuildLibrary, class BuildMini>
 int WriteRip(const std::string& path, const std::string& game_name, const std::vector<Job>& jobs,
-             const std::string& skipped_text, const std::filesystem::path& out_dir, const Options& o,
-             xsflib::cli::FileNameRegistries& registries, BuildLibrary build_library, BuildMini build_mini)
+             const std::filesystem::path& out_dir, const Options& o, xsflib::cli::FileNameRegistries& registries,
+             BuildLibrary build_library, BuildMini build_mini)
 {
     const std::string folder = xsflib::rip::ArchiveFolders({path}).front();
     const std::filesystem::path rip_dir = out_dir / folder;
@@ -63,24 +67,16 @@ int WriteRip(const std::string& path, const std::string& game_name, const std::v
         xsflib::cli::WriteLibrary(rip_dir, names, game_name + " " + folder, lib);
     if (!lib_name)
     {
-        return 1;
+        return -1;
     }
 
     const auto build = [&lib_name, &build_mini](const Job& job, const xsflib::psf::Tags& tags)
     {
         return build_mini(job, *lib_name, tags);
     };
-    const int written =
-        xsflib::cli::WriteMinis(rip_dir, names, jobs, common, xsflib::rip::LengthFrom::kFirstSound, "hsf_sound", build);
-    if (written < 0)
-    {
-        return 1;
-    }
 
-    std::fprintf(stderr, "%s: %d minihsf files%s\n", path.c_str(), written, skipped_text.c_str());
-    xsflib::rip::ReportOutput(out_dir);
-
-    return 0;
+    return xsflib::cli::WriteMinis(rip_dir, names, jobs, common, xsflib::rip::LengthFrom::kFirstSound, "hsf_sound",
+                                   build);
 }
 
 } // namespace hsf::cli

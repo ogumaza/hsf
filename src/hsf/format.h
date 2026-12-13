@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "ntdlib/nx/atk/effect.h"
 #include "xsflib/psf/descriptor.h"
 #include "xsflib/psf/program.h"
 #include "xsflib/psf/psf.h"
@@ -46,15 +47,15 @@ struct AuxEffect
     static constexpr uint32_t kI3dl2Reverb = 1;
     static constexpr uint32_t kI3dl2Parameters = 12;
 
-    // The renderer's delay and light limiter. nn::atk sets them up. Each has 8 parameters (DelayParameter and
+    // The renderer's delay and light limiter. nn::atk sets them up. Each has 8 parameters (ntdlib's DelayParameter and
     // LightLimiterParameter). Their times are whole microseconds, up to 10 s.
     static constexpr uint32_t kDelay = 2;
     static constexpr uint32_t kLightLimiter = 3;
     static constexpr uint32_t kRendererEffectParameters = 8;
     static constexpr float kMostTime = 10'000'000.0f;
 
-    // The renderer's reverb. nn::atk sets it up (EffectReverb). It has 12 parameters (ReverbParameter). Its pre-delay
-    // is a whole number of microseconds up to 300 ms, and its decay time a whole number from 100 ms to 20 s.
+    // The renderer's reverb. nn::atk sets it up (EffectReverb). It has 12 parameters (ntdlib's ReverbParameter). Its
+    // pre-delay is a whole number of microseconds up to 300 ms, and its decay time a whole number from 100 ms to 20 s.
     static constexpr uint32_t kReverb = 4;
     static constexpr uint32_t kReverbParameters = 12;
     static constexpr float kMostPredelay = 300'000.0f;
@@ -66,52 +67,11 @@ struct AuxEffect
     std::vector<float> parameters;
 };
 
-// A delay's parameters by their index: the longest delay and the delay in microseconds, the in, feedback and dry gains,
-// the low-pass amount, the channel spread, and the channel mode (0 to 3 for 1, 2, 4 or 6 channels).
-enum DelayParameter : std::size_t
-{
-    kDelayTimeMax,
-    kDelayTime,
-    kDelayInGain,
-    kDelayFeedbackGain,
-    kDelayDryGain,
-    kDelayLowPassAmount,
-    kDelayChannelSpread,
-    kDelayChannelMode,
-};
-
-// A light limiter's parameters by their index: the longest look-ahead, the attack, the release and the look-ahead in
-// microseconds, the threshold, the input and output gains, and the channel mode (as a delay's).
-enum LightLimiterParameter : std::size_t
-{
-    kLimiterLookAheadTimeMax,
-    kLimiterAttackTime,
-    kLimiterReleaseTime,
-    kLimiterLookAheadTime,
-    kLimiterThreshold,
-    kLimiterInputGain,
-    kLimiterOutputGain,
-    kLimiterChannelMode,
-};
-
-// A reverb's parameters by their index: the early reflections' mode (0 to 4) and gain, the pre-delay in microseconds,
-// the late reverb's mode (0 to 4) and gain, the decay time in microseconds, the decay ratio at high frequencies, the
-// coloration, the reverb's gain, the out gain, the dry gain, and the channel mode (as a delay's).
-enum ReverbParameter : std::size_t
-{
-    kReverbEarlyMode,
-    kReverbEarlyGain,
-    kReverbPredelay,
-    kReverbLateMode,
-    kReverbLateGain,
-    kReverbDecay,
-    kReverbHighFrequencyDecayRatio,
-    kReverbColoration,
-    kReverbGain,
-    kReverbOutGain,
-    kReverbDryGain,
-    kReverbChannelMode,
-};
+// A delay's, a light limiter's and a reverb's parameters by their index, as ntdlib's nx::atk::MakeEffect takes them.
+// Their times are in microseconds.
+using enum ntdlib::nx::atk::DelayParameter;
+using enum ntdlib::nx::atk::LightLimiterParameter;
+using enum ntdlib::nx::atk::ReverbParameter;
 
 // What a version 3 descriptor gives the model of NW4R SND: the layer that the game puts in place of AX, and the build
 // of NW4R SND (docs/hsf.md, "Version 3: NW4R SND").

@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "ntdlib/rip/skip.h"
 #include "ntdlib/rsar/cut.h"
 #include "ntdlib/rsar/formats.h"
 #include "ntdlib/rsar/music.h"
@@ -83,8 +84,8 @@ std::optional<std::vector<uint8_t>> SequenceData(const ntdlib::rsar::SoundArchiv
 
 } // namespace
 
-int RipRsar(FileChunk rsar, const std::string& game_name, const fs::path& out_dir, const Options& o,
-            xsflib::cli::FileNameRegistries& registries)
+RsarRip RipRsar(FileChunk rsar, const std::string& game_name, const fs::path& out_dir, const Options& o,
+                xsflib::cli::FileNameRegistries& registries)
 {
     const std::string path = rsar.path;
     const char* source = path.c_str();
@@ -96,37 +97,42 @@ int RipRsar(FileChunk rsar, const std::string& game_name, const fs::path& out_di
     catch (const xsflib::FormatError& e)
     {
         std::fprintf(stderr, "error: %s: %s\n", source, e.what());
-        return 1;
+        return {.exit_code = 1};
     }
 
     const ntdlib::rsar::SoundArchive& archive = *loaded;
     if (o.list)
     {
-        std::printf("  %s: %s\n", source, DescribeRsar(archive).c_str());
-        return 0;
+        std::fprintf(xsflib::cli::Output(), "  %s: %s\n", source, DescribeRsar(archive).c_str());
+        return {};
     }
 
-    std::fprintf(stderr, "%s: %s; NW4R SND on Skyward Sword HD's layer, with the game's reverbs on the aux buses\n",
-                 source, DescribeRsar(archive).c_str());
+    std::fprintf(xsflib::cli::Progress(),
+                 "%s: %s; NW4R SND on Skyward Sword HD's layer, with the game's reverbs on the aux buses\n", source,
+                 DescribeRsar(archive).c_str());
     if (o.voices > 0 || !o.effects)
     {
         std::fprintf(stderr,
-                     "warning: %s: --voices and --no-effects don't apply to a Wii sound archive. It plays with the "
-                     "game's voices and reverbs.\n",
+                     "warning: %s: --voices and --no-effects don't apply to a Wii sound archive; it plays with the "
+                     "game's voices and reverbs\n",
                      source);
     }
 
     std::vector<hsf::rip::Nw4rJob> jobs = hsf::rip::SelectNw4rSounds(archive, o.only, o.bgm);
     if (jobs.empty())
     {
-        return NoSoundsSelected(path, o);
+        return {.exit_code = !o.only_text.empty() || o.bgm ? ntdlib::rip::NoSoundMatches(o.only_text, o.bgm) : 0};
     }
 
     const auto sounds = [](const hsf::rip::Nw4rJob& job)
     {
         return std::vector<uint32_t>{job.index};
     };
-    const std::size_t missing = ntdlib::rsar::SkipIncomplete(jobs, archive, sounds);
+    const auto missing_data = [&archive](uint32_t sound)
+    {
+        return ntdlib::rsar::MissingData(archive, sound);
+    };
+    const std::size_t missing = ntdlib::rip::SkipIncomplete(jobs, archive, sounds, missing_data);
     const hsf::ArchiveDescriptor descriptor = hsf::ArchiveDescriptor::Nw4r(hsf::Nw4rSettings{}, path, kSkywardSwordSdk);
     std::size_t silent = 0;
     if (o.lengths)
@@ -142,11 +148,12 @@ int RipRsar(FileChunk rsar, const std::string& game_name, const fs::path& out_di
         silent = xsflib::cli::SkipSilent(jobs);
     }
 
-    const std::string skipped_text = xsflib::cli::SkippedText(missing, "data not there", silent, "sequence");
+    RsarRip ripped;
+    ripped.skipped =
+        xsflib::cli::SkippedText({{missing, xsflib::cli::kDataMissing}, {silent, xsflib::cli::kNoSound}}, "sound");
     if (jobs.empty())
     {
-        std::fprintf(stderr, "%s: nothing to rip%s\n", source, skipped_text.c_str());
-        return 0;
+        return ripped;
     }
 
     // The library contains the part of the archive that the sequences play.
@@ -155,7 +162,7 @@ int RipRsar(FileChunk rsar, const std::string& game_name, const fs::path& out_di
     std::optional<std::vector<uint8_t>> data = SequenceData(archive, jobs, source);
     if (!data)
     {
-        return 1;
+        return {.exit_code = 1};
     }
 
     kept.data = std::move(*data);
@@ -169,7 +176,15 @@ int RipRsar(FileChunk rsar, const std::string& game_name, const fs::path& out_di
         return hsf::rip::BuildNw4rMini(job, lib_name, tags);
     };
 
-    return WriteRip(path, game_name, jobs, skipped_text, out_dir, o, registries, build_library, build_mini);
+    const int written = WriteRip(path, game_name, jobs, out_dir, o, registries, build_library, build_mini);
+    if (written < 0)
+    {
+        return {.exit_code = 1};
+    }
+
+    ripped.minis = static_cast<std::size_t>(written);
+
+    return ripped;
 }
 
 int RipRsarGame(const std::string& input, const hsf::game::GameFiles& game, const std::vector<std::string>& archives,
@@ -182,12 +197,13 @@ int RipRsarGame(const std::string& input, const hsf::game::GameFiles& game, cons
 
     if (o.list)
     {
-        std::printf("%s: %zu files, %zu Wii sound archive%s\n", input.c_str(), game.files.size(), archives.size(),
-                    archives.size() == 1 ? "" : "s");
+        std::fprintf(xsflib::cli::Output(), "%s: %zu files, %zu Wii sound archive%s\n", input.c_str(),
+                     game.files.size(), archives.size(), archives.size() == 1 ? "" : "s");
     }
 
     const std::string game_name = o.game_name.empty() ? game.name : o.game_name;
     int result = 0;
+    std::size_t minis = 0;
     for (const std::string& path : archives)
     {
         if (!o.only_archive.empty() && path != o.only_archive)
@@ -199,21 +215,35 @@ int RipRsarGame(const std::string& input, const hsf::game::GameFiles& game, cons
         rsar.path = path;
         if (!game.read_file(path, rsar.data))
         {
-            std::fprintf(stderr, "error: can't read %s\n", path.c_str());
+            std::fprintf(stderr, "error: %s: can't read it\n", path.c_str());
             result = 1;
             continue;
         }
 
         if (!hsf::rip::IsRsar(rsar.data))
         {
-            std::fprintf(stderr, "skipped %s: it isn't a Wii sound archive\n", path.c_str());
+            std::fprintf(xsflib::cli::Progress(), "skipped %s: it isn't a Wii sound archive\n", path.c_str());
             continue;
         }
 
-        if (RipRsar(std::move(rsar), game_name, out_dir, o, registries) != 0)
+        const RsarRip ripped = RipRsar(std::move(rsar), game_name, out_dir, o, registries);
+        if (ripped.exit_code != 0)
         {
-            result = 1;
+            result = ripped.exit_code;
+            continue;
         }
+
+        if (!o.list)
+        {
+            std::fprintf(xsflib::cli::Progress(), "%s\n",
+                         xsflib::cli::RipSummary(path, ripped.minis, kMiniWord, ripped.skipped).c_str());
+            minis += ripped.minis;
+        }
+    }
+
+    if (!o.list)
+    {
+        xsflib::cli::ReportRip(input, out_dir, minis, kMiniWord, "");
     }
 
     return result;

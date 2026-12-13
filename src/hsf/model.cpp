@@ -31,78 +31,20 @@ namespace hsf
 namespace
 {
 
-// The parameter set that an AuxEffect's 12 values give (I3dl2Values).
-audio::I3dl2ReverbParameterSet I3dl2Parameters(const std::vector<float>& v)
+// The type of ntdlib's renderer effect that an AuxEffect's type names, or nothing for an I3DL2 reverb.
+std::optional<atk::EffectType> RendererEffectType(uint32_t type)
 {
-    return {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]};
-}
-
-// The nanoseconds that nn::atk takes for a time parameter of a delay, a light limiter or a reverb, given in whole
-// microseconds.
-int64_t Nanoseconds(float microseconds)
-{
-    return static_cast<int64_t>(microseconds) * 1000;
-}
-
-// The channel mode that the last parameter of a delay, a light limiter or a reverb gives.
-atk::EffectBase::ChannelMode ChannelMode(float mode)
-{
-    return static_cast<atk::EffectBase::ChannelMode>(static_cast<uint8_t>(mode));
-}
-
-// nn::atk's delay with a delay's parameters (DelayParameter). The longest delay and the channel mode come first.
-// nn::atk takes them only before the delay is added, and limits the delay to the longest delay.
-std::unique_ptr<atk::EffectDelay> MakeDelay(const std::vector<float>& p)
-{
-    auto delay = std::make_unique<atk::EffectDelay>();
-    delay->SetDelayTimeMax(Nanoseconds(p[kDelayTimeMax]));
-    delay->SetChannelMode(ChannelMode(p[kDelayChannelMode]));
-    delay->SetDelayTime(Nanoseconds(p[kDelayTime]));
-    delay->SetInGain(p[kDelayInGain]);
-    delay->SetFeedbackGain(p[kDelayFeedbackGain]);
-    delay->SetDryGain(p[kDelayDryGain]);
-    delay->SetLowPassAmount(p[kDelayLowPassAmount]);
-    delay->SetChannelSpread(p[kDelayChannelSpread]);
-
-    return delay;
-}
-
-// nn::atk's light limiter with a light limiter's parameters (LightLimiterParameter). The longest look-ahead and the
-// channel mode come first. They work as a delay's longest delay and channel mode do.
-std::unique_ptr<atk::EffectLightLimiter> MakeLightLimiter(const std::vector<float>& p)
-{
-    auto limiter = std::make_unique<atk::EffectLightLimiter>();
-    limiter->SetLookAheadTimeMax(Nanoseconds(p[kLimiterLookAheadTimeMax]));
-    limiter->SetChannelMode(ChannelMode(p[kLimiterChannelMode]));
-    limiter->SetAttackTime(Nanoseconds(p[kLimiterAttackTime]));
-    limiter->SetReleaseTime(Nanoseconds(p[kLimiterReleaseTime]));
-    limiter->SetLookAheadTime(Nanoseconds(p[kLimiterLookAheadTime]));
-    limiter->SetThreshold(p[kLimiterThreshold]);
-    limiter->SetInputGain(p[kLimiterInputGain]);
-    limiter->SetOutputGain(p[kLimiterOutputGain]);
-
-    return limiter;
-}
-
-// nn::atk's reverb with a reverb's parameters (ReverbParameter). The channel mode comes first. nn::atk takes it only
-// before the reverb is added. The setters clamp the gains, the ratio and the times as Clubhouse Games' nn::atk does.
-std::unique_ptr<atk::EffectReverb> MakeReverb(const std::vector<float>& p)
-{
-    auto reverb = std::make_unique<atk::EffectReverb>();
-    reverb->SetChannelMode(ChannelMode(p[kReverbChannelMode]));
-    reverb->SetEarlyMode(static_cast<int>(p[kReverbEarlyMode]));
-    reverb->SetEarlyGain(p[kReverbEarlyGain]);
-    reverb->SetPredelayTime(Nanoseconds(p[kReverbPredelay]));
-    reverb->SetLateMode(static_cast<int>(p[kReverbLateMode]));
-    reverb->SetLateGain(p[kReverbLateGain]);
-    reverb->SetDecayTime(Nanoseconds(p[kReverbDecay]));
-    reverb->SetHighFrequencyDecayRatio(p[kReverbHighFrequencyDecayRatio]);
-    reverb->SetColoration(p[kReverbColoration]);
-    reverb->SetReverbGain(p[kReverbGain]);
-    reverb->SetOutGain(p[kReverbOutGain]);
-    reverb->SetDryGain(p[kReverbDryGain]);
-
-    return reverb;
+    switch (type)
+    {
+    case AuxEffect::kDelay:
+        return atk::EffectType::kDelay;
+    case AuxEffect::kLightLimiter:
+        return atk::EffectType::kLightLimiter;
+    case AuxEffect::kReverb:
+        return atk::EffectType::kReverb;
+    default:
+        return std::nullopt;
+    }
 }
 
 } // namespace
@@ -136,21 +78,15 @@ void AppendEffects(atk::Engine& engine, const std::vector<AuxEffect>& effects)
     for (const AuxEffect& effect : effects)
     {
         const int bus = static_cast<int>(effect.bus);
-        if (effect.type == AuxEffect::kDelay)
+        if (const std::optional<atk::EffectType> type = RendererEffectType(effect.type))
         {
-            engine.AppendEffect(bus, MakeDelay(effect.parameters));
-        }
-        else if (effect.type == AuxEffect::kLightLimiter)
-        {
-            engine.AppendEffect(bus, MakeLightLimiter(effect.parameters));
-        }
-        else if (effect.type == AuxEffect::kReverb)
-        {
-            engine.AppendEffect(bus, MakeReverb(effect.parameters));
+            engine.AppendEffect(bus, atk::MakeEffect(*type, effect.parameters));
         }
         else
         {
-            engine.AppendEffect(bus, std::make_unique<atk::I3dl2AuxEffect>(I3dl2Parameters(effect.parameters)));
+            const std::span<const float, AuxEffect::kI3dl2Parameters> values(effect.parameters.data(),
+                                                                             AuxEffect::kI3dl2Parameters);
+            engine.AppendEffect(bus, std::make_unique<atk::I3dl2AuxEffect>(audio::I3dl2ParametersOf(values)));
         }
     }
 }

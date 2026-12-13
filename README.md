@@ -23,14 +23,7 @@ These rips are version 3 of the format.
 
 HSF comes with a ripper (`hsfrip`), a command-line renderer (`hsfplay`), a foobar2000 component and an XMPlay plugin.
 
-## Tools
-
-| Tool | Description |
-|---|---|
-| `hsfrip [options] <input>...` | Rips each input into an `.hsflib` and a `.minihsf` for each sequence. Each `.minihsf` is tagged with the sequence's length and fade, counted from its first sound: two passes and a 7-second fade for a loop, with the tags `loop_start` and `loop_length`, and the last sound and a 1-second fade for a sequence that ends. The rip goes in a folder next to the input, with the input's name and `_hsf` added. `-o` names another folder. An `.hsflib` that differs from one of the same name in the folder gets the next free name, such as `<name>_2.hsflib`. The rips already in the folder then still play. To replace earlier rips, rip into an empty folder. An input is a Switch game's files or a sound archive (`.bfsar`). The game's files are a folder (its RomFS, once it's extracted) or a Bezel Engine archive (`.bea`). Each of a game's sound archives gets a folder of its own. `--list` lists a game's sound archives and what each holds, `--only REGEX` rips the sounds whose labels match, `--bgm` rips the music, and `--help` shows the rest. Sequences that make no sound (such as placeholders, and sequences that only set values for the game) are listed and skipped. |
-| `hsfplay [options] <file>...` | Renders each `.minihsf` at 48,000 Hz to a WAV file next to it. The render plays a track the way a soundtrack album does: it skips the silence before the first sound, plays 0.5 s of silence, the tagged length and fade, and 1 s of silence after it. `--raw` renders the file as it is, and `--help` lists the options that change the silences, the loops and the fade. `-o FILE` writes FILE instead. The file's extension selects WAV or FLAC. `--length` and `--fade` override the tags. `--fade-exponent P` sets the fade's curve, from 0.5 to 4: 1 fades linearly, and the default, 2, fades with the square of the time left in the fade. Most soundtrack albums fade that way. `--info` shows a file's tags and the files it loads. |
-| `foo_input_hsf` | The foobar2000 component, for foobar2000 on Windows and macOS. The component plays `.minihsf` and `.hsf` files, and shows and edits their tags. Rendering ahead during playback makes seeking quick. `plugins/foobar2000/README.md` describes how to build it. |
-| `xmp-hsf` | The XMPlay plugin, a 32-bit DLL for XMPlay on Windows. The plugin plays `.minihsf` and `.hsf` files, and shows their tags. Rendering ahead during playback makes seeking quick. `plugins/xmplay/README.md` describes how to build it. |
+## Supported games
 
 `hsfrip` reads a game's files once they're extracted from the game: its RomFS folder, or the archives and sound archives
 in it. Games on Bezel Engine keep nearly all their files, sound archives included, in `.bea` archives. `hsfrip` reads
@@ -71,13 +64,6 @@ Party Superstars pick a variant at random through the game's code. The player ru
 its clock. A rip can't record that seed. It plays the same variant every time. Some sound effects stay silent unless the
 game gives them a value as it starts them, such as the surface under a footstep. Their rips start them with a value that
 the game gives. `docs/hsf.md` says more. HSF 1.3.0 and earlier players refuse these rips with a message.
-
-Some games keep groups of their sounds in group files (`.bfgrp`) outside the sound archive. The archive lists those
-group files by name. `hsfrip` looks for them by those names among the game's files. For a sound archive given on its
-own, `hsfrip` looks in the archive's folder and the folders below it. A game can also keep its group files in SARC
-archives (`.sarc`) under other names. Super Mario 3D World + Bowser's Fury does. While a group is still missing,
-`hsfrip` reads the group files in the SARC archives in the sound archive's folder too. Sequences whose banks or waves
-are in a group file that isn't found are skipped.
 
 For Super Mario Galaxy and Super Mario Galaxy 2, give `hsfrip` the game's RomFS folder. `hsfrip` finds the game's
 JAudio files in its `AudioRes` folder. It rips each sound that plays a sequence, the music and the sound effects, into
@@ -182,12 +168,55 @@ the part of the archive that the rip's sequences play. Some things differ from t
 
 HSF 1.4.0 and earlier players refuse its rips with a message.
 
-HSF's earlier players refuse version 2 rips with a message. In a version 2 rip, a seek back past the audio that the
+HSF's earlier players refuse version 2 rips with a message. In a rip of Pikmin, a seek back past the audio that the
 foobar2000 component or the XMPlay plugin keeps plays the track again from its start.
+
+## Ripping a game
+
+```
+hsfrip [options] <input>...
+```
+
+`hsfrip` rips each input into an `.hsflib` and a `.minihsf` for each sequence. Each `.minihsf` is tagged with the
+sequence's length and fade, counted from its first sound: two passes and a 7-second fade for a loop, with the tags
+`loop_start` and `loop_length`, and the last sound and a 1-second fade for a sequence that ends. The rip goes in a
+folder next to the input, with the input's name and `_hsf` added. `-o` names another folder. An `.hsflib` that differs
+from one of the same name in the folder gets the next free name, such as `<name>_2.hsflib`. The rips already in the
+folder then still play. To replace earlier rips, rip into an empty folder. An input is a Switch game's files or a sound
+archive (`.bfsar`). The game's files are a folder (its RomFS, once it's extracted) or a Bezel Engine archive (`.bea`).
+Each of a game's sound archives gets a folder of its own. `--list` lists a game's sound archives and what each holds,
+`--only REGEX` rips the sounds whose labels match, `--bgm` rips the music, and `--help` shows the rest. Sequences that
+make no sound (such as placeholders, and sequences that only set values for the game) are listed and skipped.
+
+Some games keep groups of their sounds in group files (`.bfgrp`) outside the sound archive. The archive lists those
+group files by name. `hsfrip` looks for them by those names among the game's files. For a sound archive given on its
+own, `hsfrip` looks in the archive's folder and the folders below it. A game can also keep its group files in SARC
+archives (`.sarc`) under other names. Super Mario 3D World + Bowser's Fury does. While a group is still missing,
+`hsfrip` reads the group files in the SARC archives in the sound archive's folder too. Sequences whose banks or waves
+are in a group file that isn't found are skipped.
+
+## Playing HSF files
+
+```
+hsfplay [options] <file>...
+```
+
+`hsfplay` renders each `.minihsf` at 48,000 Hz to a WAV file next to it. The render plays a track the way a soundtrack
+album does: it skips the silence before the first sound, plays 0.5 s of silence, the tagged length and fade, and 1 s of
+silence after it. `--raw` renders the file as it is, and `--help` lists the options that change the silences, the loops
+and the fade. `-o FILE` writes FILE instead. The file's extension selects WAV or FLAC. `--length` and `--fade` override
+the tags. `--fade-exponent P` sets the fade's curve, from 0.5 to 4: 1 fades linearly, and the default, 2, fades with the
+square of the time left in the fade. Most soundtrack albums fade that way. `--info` shows a file's tags and the files it
+loads.
 
 Both tools accept several inputs and continue if one fails. A path that doesn't exist stops the command before it writes
 any files. For example, `hsfrip romfs` writes `romfs_hsf/`. That folder contains a folder for each of the game's sound
 archives. Then `hsfplay romfs_hsf/*/*.minihsf` renders every sequence in it. `--version` shows a tool's version.
+
+| Tool | Description |
+|---|---|
+| `foo_input_hsf` | The foobar2000 component, for foobar2000 on Windows and macOS. The component plays `.minihsf` and `.hsf` files, and shows and edits their tags. Rendering ahead during playback makes seeking quick. `plugins/foobar2000/README.md` describes how to build it. |
+| `xmp-hsf` | The XMPlay plugin, a 32-bit DLL for XMPlay on Windows. The plugin plays `.minihsf` and `.hsf` files, and shows their tags. Rendering ahead during playback makes seeking quick. `plugins/xmplay/README.md` describes how to build it. |
 
 ### Downloads
 
@@ -213,14 +242,14 @@ You need Git, CMake 3.20 or later, and C and C++20 compilers. HSF builds on two 
 the players and rippers of the PSF family, in `externals/xsflib`, and ntdlib, for the hardware and formats of
 Nintendo's consoles, in `externals/ntdlib`. Clone with `git clone --recursive`, or run
 `git submodule update --init --recursive` in a clone. xsflib takes seqlib as a submodule. Zstandard, zlib and libFLAC
-are downloaded and built along with HSF when they aren't installed.
+are downloaded and built along with HSF when they aren't installed. On macOS, Zstandard and libFLAC are always
+downloaded and linked into the programs.
 
 - **Windows:** Visual Studio 2022 or later with the "Desktop development with C++" workload and its "C++ Clang tools for
   Windows" component. The workload includes CMake. The component adds clang-cl. Configure with `cmake -S . -B build -A
   x64 -T ClangCL` in place of the configure command below. Run the commands in a Developer PowerShell or Developer
   Command Prompt.
 - **macOS on Apple Silicon:** the Xcode command line tools (`xcode-select --install`) and CMake (`brew install cmake`).
-  `brew install zstd flac` saves building Zstandard and libFLAC.
 
 Linux, Intel Macs, MSVC and 32-bit Windows aren't supported. The exceptions are the 32-bit foobar2000 component and the
 XMPlay plugin. Build them with clang-cl, configured with `-A Win32 -T ClangCL`.
@@ -251,6 +280,90 @@ archive, data sheets with a sound effect list and sounds' levels, and a `boot.lu
 folder of them, in the archive alone and in a title's folder that contains the archive unpacked. The test also checks
 that the readers refuse damaged files.
 
+## Known limitations
+
+- The model follows WarioWare: Get It Together!'s version of the sound library. A game with another version may play
+  differently from the console.
+- Of the effects a NintendoWare game can use, HSF plays the I3DL2 reverb on an aux bus and the renderer's delay, light
+  limiter and reverb. The renderer's other effects aren't played. A NintendoWare game that isn't on Bezel Engine gets no
+  effects from `hsfrip`.
+- A Bezel Engine game's scenes can name another reverb for a stage. `hsfrip` gives every rip the default one on aux bus
+  A.
+- In a rip of a later state of a layered piece, the state's tracks play from the start. In the game, the tracks change
+  as the microgame goes on.
+- WarioWare: Get It Together! and WarioWare: Move It! can play a sound through other records of their sound sheets, at
+  other levels. A rip takes the record named after the sound. Where the game varies a level at random, a rip takes the
+  middle of the range.
+- WarioWare: Move It! shortens its delay when the game speeds up. A rip has the delay at the game's normal speed.
+- WarioWare: Move It! turns its output down to half of full scale on a TV. The console applies that level after the
+  game's mix. A rip plays the mix at full scale. On a TV, a rip plays about 6 dB louder than the game.
+- Super Mario Party Jamboree and Mario Party Superstars seed the generators of their user procedures from the clock. A
+  rip can't record that seed. It plays the same variant every time. In the game, the variant changes from play to play.
+- The rips of Jamboree's star melody leave out the stream that the melody plays over. They have no loop tags. "Loops"
+  and "One pass for long loops" don't act on them.
+- For another game that plays its sound with JAudio2, `hsfrip` warns and takes JAudio2's defaults. Its rips may play
+  differently from the game. `hsfrip` rips no other game that plays its sound with JAudio1 or the C JAudio.
+- The Galaxy games play much of their music as streams. HSF doesn't play streams. Some pieces of music are layers that
+  play beside a stream. The rip of such a piece contains the layer alone. A layer that starts silent is skipped. Some of
+  the games' sounds stand for a pair of other sounds. A piece of music and a stream make one such pair. `hsfrip` leaves
+  those sounds out.
+- The Galaxy games change some settings as they go on: the levels of a scene, the effects of some of Super Mario Galaxy
+  2's stages, and the tracks that a piece of music plays. A rip has the settings that the game sets up as it starts and
+  as each piece starts. A rip of a later track state plays the state's tracks from the start. The two layers of a Comet
+  Observatory piece together get no rip.
+- In the Galaxy games, sounds that play notes on banks that the game doesn't load are listed and skipped.
+- The Galaxy games turn their output down on the console. The console applies that level after the game's mix. A rip
+  plays the mix at full scale. On a TV, a rip plays about 9 dB louder than the game. On the console's speaker, it plays
+  about 3 dB louder.
+- Pikmin 2 plays the music of its caves with a conductor that picks the phrases at random. Each rip of a cave's piece
+  plays it with one conductor. `hsfrip` rips every conductor of the game, those that the game never plays included.
+  "Supported games" lists the ones that the game plays. A cave's piece never repeats. Its rip plays for 10 minutes and
+  then fades. Each play of a rip draws the same phrases. The game draws others each time it plays the piece.
+- Pikmin 2's files contain some pieces that the game never plays. `hsfrip` rips all of them but `result`. That piece
+  makes no sound. Some pieces have no track map. Their rips play every track.
+- Pikmin 2 fades some tracks of a piece in and out as the game goes on: the layers for events, treasure, enemies nearby,
+  battles and the ground. A rip plays those layers muted. Each piece starts that way in the game. The rip of a layer
+  plays it at its highest level from the start.
+- Pikmin and Pikmin 2 play most effects at a place in the game's world. Their levels move as the camera and the sound's
+  source move. A rip plays each effect at the listener. Some effects play until the game stops them. Their rips loop and
+  then fade.
+- `hsfrip` reads Pikmin's settings from the `main` of the game's version 1.0.0 or 1.1.0. For another build of `main`, or
+  without it, `hsfrip` stops with a message.
+- Pikmin never plays `d_end2`, and the bank file has no wave system for it. `hsfrip` leaves it out with a warning.
+- Pikmin sets some effects as the game goes on: the formation's sound by how far the stick is pushed, and the crowd of
+  Pikmin by its size. The formation's rip plays the sound with the stick pushed all the way. A Pikmin's cry as it's
+  plucked is one of several. The rip of the pluck plays one of them.
+- Pikmin's Switch release plays nothing for the crowd of Pikmin, or for the system's effect `SYSSE_JUNGLE`. Their notes
+  play waves that are missing from the bank file. `hsfrip` skips them as sounds that make no sound.
+- A Pikmin cutscene plays its sounds at the points of its timeline. Each sound of a cutscene gets a separate rip.
+- Pikmin and Pikmin 2 turn their output down on the console: to 0.3 of full scale on a TV, and to 0.6 on the console's
+  speaker, on headphones and on a USB device. A rip plays the mix at full scale. On a TV, a rip plays about 10.5 dB
+  louder than the game. On the console's speaker, it plays about 4.4 dB louder.
+- Skyward Sword HD changes the reverb on aux bus A with each area's type of room. A rip plays the reverb of a scene that
+  names no type of room on bus A, and the reverb of the game's start-up on bus B.
+- Skyward Sword HD mixes for 5.1 speakers, in NW4R SND's mode for Dolby Pro Logic II. On a stereo output, the console
+  mixes the six channels down to two, and a rip plays that downmix. A TV with 5.1 speakers plays the six channels as
+  they are, and a rip can't.
+- Skyward Sword HD plays most effects at a place in its world, and moves their levels as the camera and the sound's
+  source move. A rip plays each effect at the listener.
+- Skyward Sword HD's code reads a further level for each sound that it starts, a value that acts like an effect send. A
+  rip leaves it out.
+- HSF's model of NW4R SND follows the Wii's builds up to September 2009. Skyward Sword's build is from October 2011.
+  Where the two builds differ, a rip may play differently from the game.
+- In a rip of Pikmin, a seek back past the audio that the component or the XMPlay plugin keeps plays the track
+  again from its start.
+- The output is stereo. Surround isn't played.
+- Other sequences that depend on values the game sets play as they do before the game sets any. A sequence that draws
+  random numbers takes the same path every time.
+- Sounds that play until the game stops them (such as ambiences) get two loops and a fade if the ripper can detect their
+  loops. Otherwise, they play until their notes end. The limit is an hour for music and ten minutes for other sounds.
+- Only sequences are ripped. Use tools such as vgmstream for BFSTM, BWAV and BRSTM streams. Wave sounds aren't ripped.
+  Sequences whose data is in a group file that can't be found are skipped.
+- `hsfrip` refuses the Wii U's sound archives. They have the Switch's extension (`.bfsar`) but the other byte order.
+- On Windows 10 before version 1903, `hsfrip` and `hsfplay` can't open a path with characters outside the system's code
+  page.
+- Encrypted games (NSP, XCI and NCA files) aren't read.
+
 ## Layout
 
 ```
@@ -264,6 +377,10 @@ tests/        ctest suites
 externals/    xsflib, the code that the PSF players share, and ntdlib, for Nintendo's formats and the models of the
               Switch's sound library and audio renderer and of JAudio (submodules)
 ```
+
+## Credits
+
+The credits for the code that HSF builds on are in the READMEs of its libraries.
 
 ## Licence
 

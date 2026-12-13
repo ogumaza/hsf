@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "ntdlib/jaudio/fx_lines.h"
 #include "ntdlib/nx/nso.h"
 #include "xsflib/binary.h"
 #include "xsflib/bytes.h"
@@ -598,7 +599,7 @@ Module MusicModule()
     }
     for (std::size_t i = 0; i < hsf::JaudioSettings::kFxLines; ++i)
     {
-        const uint64_t line = kAt.fx_lines + rip::kFxLineSettings * i;
+        const uint64_t line = kAt.fx_lines + ntdlib::jaudio::kFxLineBytes * i;
         const hsf::JaudioFxLine settings = LineOf(i);
         *At(module, line) = static_cast<uint8_t>(settings.flags);
         *At(module, line + 1) = 0xee;
@@ -713,14 +714,15 @@ void TestMusicDamage()
     XSFLIB_CHECK(MusicErrorAfter(far) == "main's segments don't hold the child tracks of the piece of file 5");
 
     // An FX line that names a bus past the table's end, the table of buses cut short and the FX lines cut short.
-    XSFLIB_CHECK(MusicErrorAfter([](Module& m) { Put16(m, kAt.fx_lines + rip::kFxLineSettings * 2 + 6, 12); }) ==
-                 "the settings of FX line 2 name a bus past the table's end");
+    XSFLIB_CHECK(
+        MusicErrorAfter([](Module& m) { Put16(m, kAt.fx_lines + ntdlib::jaudio::kFxLineBytes * 2 + 6, 12); }) ==
+        "an FX line sends to a bus past the end of the table of buses");
     XSFLIB_CHECK(MusicErrorAfter([](Module& m) { m.nso.rodata.bytes.resize(kAt.buses + 4 - kRodataAt); }) ==
                  "main's segments don't hold the table of the DSP's buses");
 
     // The data segment cut in the settings of FX line 3. The sequence index is past them.
     Module cut = MusicModule();
-    cut.nso.data.bytes.resize(kAt.fx_lines + rip::kFxLineSettings * 3 + 4 - kDataAt);
+    cut.nso.data.bytes.resize(kAt.fx_lines + ntdlib::jaudio::kFxLineBytes * 3 + 4 - kDataAt);
     XSFLIB_CHECK(ErrorOf<xsflib::FormatError>([&] { rip::ReadFxLines(cut.nso, kAt); }) ==
                  "main's segments don't hold the settings of FX line 3");
 }

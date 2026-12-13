@@ -54,7 +54,7 @@ bool RefuseForeignArchive(const std::string& path, std::span<const uint8_t> head
     const std::optional<std::string> foreign = ForeignArchive(head);
     if (foreign)
     {
-        std::fprintf(stderr, "error: %s is %s; HSF rips the Switch's sound archives (little-endian FSAR, .bfsar)\n",
+        std::fprintf(stderr, "error: %s: %s; HSF rips the Switch's sound archives (little-endian FSAR, .bfsar)\n",
                      path.c_str(), foreign->c_str());
     }
 
@@ -77,7 +77,7 @@ std::string DescribeArchive(std::vector<uint8_t> bytes)
 {
     if (const std::optional<std::string> foreign = ForeignArchive(bytes))
     {
-        return *foreign + ". HSF doesn't rip those";
+        return *foreign + "; HSF doesn't rip those";
     }
 
     return ntdlib::rip::DescribeArchive(std::move(bytes), hsf::kSarOptions);
@@ -148,14 +148,16 @@ void ListGame(const std::string& input, const hsf::game::GameFiles& game, const 
               const Options& o)
 {
     const std::vector<std::string>& archives = game.sound_archives;
-    std::printf("%s: %zu files, %zu sound archive%s\n", input.c_str(), game.files.size(), archives.size(),
-                archives.size() == 1 ? "" : "s");
+    std::fprintf(xsflib::cli::Output(), "%s: %zu files, %zu sound archive%s\n", input.c_str(), game.files.size(),
+                 archives.size(), archives.size() == 1 ? "" : "s");
     ntdlib::rip::ListArchives(archives, game.read_file, DescribeArchive);
-    std::printf("voices: %u%s; effects: %s%s\n", settings.voice_count, VoicesFromBoot(game, o) ? " (boot.lua)" : "",
-                EffectsText(GameEffects(game, o), "none").c_str(), ProceduresText(settings).c_str());
+    std::fprintf(xsflib::cli::Output(), "voices: %u%s; effects: %s%s\n", settings.voice_count,
+                 VoicesFromBoot(game, o) ? " (boot.lua)" : "", EffectsText(GameEffects(game, o), "none").c_str(),
+                 ProceduresText(settings).c_str());
     if (game.sound_levels.Count() > 0)
     {
-        std::printf("the game's sound sheets give levels for %zu sounds\n", game.sound_levels.Count());
+        std::fprintf(xsflib::cli::Output(), "the game's sound sheets give levels for %zu sounds\n",
+                     game.sound_levels.Count());
     }
 }
 

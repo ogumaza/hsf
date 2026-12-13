@@ -58,9 +58,8 @@ struct BusEffect
 };
 
 // The effects that a Bezel Engine game's code puts on the aux buses before its sound starts, from the presets of its
-// sound effect list. WarioWare: Move It! puts Delay_Waltz on aux bus A, I3DL2_Waltz on B and Limiter_Waltz on C as it
-// starts (0xc7c1ac in its main). A list with those three presets gets them. Otherwise, a list with I3DL2_Default gets
-// that reverb on bus A. WarioWare: Get It Together!'s scenes put it there unless one names another.
+// sound effect list. ntdlib::bezel::StartupPresets picks the presets: WarioWare: Move It!'s Delay_Waltz on aux bus A,
+// I3DL2_Waltz on B and Limiter_Waltz on C, or else I3DL2_Default on bus A.
 std::vector<BusEffect> StartupEffects(const GameFiles& game);
 
 // The voice count that the game's boot.lua gives, when a rip supports it: 1 to hsf::ArchiveDescriptor::kDefaultVoices.

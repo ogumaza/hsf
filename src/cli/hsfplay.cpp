@@ -20,7 +20,9 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
+#include "xsflib/cli/help.h"
 #include "xsflib/cli/play.h"
 
 #include "hsf/format.h"
@@ -30,11 +32,11 @@ namespace
 {
 
 // The help's description of what the tool does.
-constexpr char kDescription[] =
-    "Renders each .minihsf file at the output's 48000 Hz to a WAV file next to it. The render\n"
-    "plays the file's length and fade tags from its first sound, with silence before and after\n"
-    "it. Libraries (.hsflib) are skipped: the .minihsf files load them. You can also drop files\n"
-    "on the program.\n";
+const std::vector<std::string> kDescription = {
+    "Renders each .minihsf file at the output's 48000 Hz to a WAV file next to it. The render plays the file's length "
+    "and fade tags from its first sound, with silence before and after it. Libraries (.hsflib) are skipped: the "
+    ".minihsf files load them.",
+    xsflib::cli::DropParagraph("hsfplay", "hsfplay")};
 
 // What the set contains, for the summary line of --info.
 std::string DescribeSet(hsf::Playback& playback)

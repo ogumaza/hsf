@@ -11,20 +11,13 @@
 #include <string>
 #include <vector>
 
+#include "ntdlib/jaudio/fx_lines.h"
+
 namespace hsf
 {
 
 // An FX line of JAudio's DSP program, set up by the game's code (docs/hsf.md, "Version 2: JAudio").
-struct JaudioFxLine
-{
-    uint16_t flags = 0;               // 0 for a line that's off
-    uint16_t subframes = 0;           // the delay's length, in sub-frames of 80 samples
-    std::array<uint16_t, 2> buses{};  // the DSP's addresses of the two buses that the line feeds
-    std::array<uint16_t, 2> levels{}; // the line's level into each, 0x8000 for 1
-    std::array<int16_t, 8> filter{};  // the filter's coefficients
-
-    bool operator==(const JaudioFxLine&) const = default;
-};
+using JaudioFxLine = ntdlib::jaudio::FxLine;
 
 // The states that the game's code gives the first 16 child tracks of a piece of music as the piece starts, each 0 to
 // 15 (docs/hsf.md, "Version 2: JAudio").
@@ -227,10 +220,10 @@ struct JaudioSettings
     static constexpr uint32_t kPikminLibrary = 3;
 
     static constexpr std::size_t kCategories = 16;
-    static constexpr std::size_t kFxLines = 4;
+    static constexpr std::size_t kFxLines = ntdlib::jaudio::kFxLines;
 
     // The longest delay of an FX line, in sub-frames: the 0x5000 bytes of each line's buffer.
-    static constexpr uint16_t kMaxSubframes = 128;
+    static constexpr uint16_t kMaxSubframes = ntdlib::jaudio::FxLine::kMaxSubframes;
 
     uint32_t library = kGalaxyLibrary;
     uint32_t dsp_level = 0x4000; // the DSP's level, in 4.12 for 4 times the game's level
